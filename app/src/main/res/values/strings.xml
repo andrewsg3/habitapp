@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">HabitSync</string>
     <string name="widget_description">Tick off today\'s habits</string>
+    <string name="single_widget_label">HabitSync: one habit</string>
+    <string name="single_widget_description">One habit, one tap</string>
 </resources>

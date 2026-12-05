@@ -29,6 +29,29 @@
                 android:resource="@xml/habit_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.SingleHabitWidgetReceiver"
+            android:exported="true"
+            android:label="@string/single_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/single_habit_widget_info" />
+        </receiver>
+
+        <!-- Picks the habit for a 1x1 widget when it's placed or reconfigured -->
+        <activity
+            android:name=".widget.SingleHabitConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Shares exported CSV files with other apps -->
         <provider
             android:name="androidx.core.content.FileProvider"

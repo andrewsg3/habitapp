@@ -4,7 +4,8 @@ A minimal Android app: tick off daily habits, optionally synced to a **"Habit Tr
 
 - **Works without any account.** Google Sheets sync is optional (Settings → Connect Google Drive).
 - **Stats:** a GitHub-style heatmap per habit, current/best streaks, 30-day and all-time rates, and a 14-day chart.
-- **Home screen widget:** tick off today's habits without opening the app.
+- **Home screen widgets:** a list of today's habits, or a 1×1 tile for a single habit
+  (you pick the habit when you place it; long-press → reconfigure to change it).
 - **CSV export/import:** share your history to any app, or import it from a spreadsheet.
   Format: a `Date` column (YYYY-MM-DD), then one column per habit with TRUE/FALSE, 1/0 or ✓.
   Ticking or importing a day before a habit's start date moves the start date back.
@@ -81,4 +82,4 @@ You don't copy any client ID into the code. Google recognises the app by its pac
 - `sync/SyncWorker.kt`: WorkManager job (debounced, waits for network, retries).
 - `data/Csv.kt`, `data/Stats.kt`: CSV import/export and streak/rate calculations (unit-tested).
 - `ui/`: Compose screens: Today, Stats, Settings, Edit habits.
-- `widget/HabitWidget.kt`: Glance home-screen widget.
+- `widget/`: Glance home-screen widgets (list and single-habit) and the habit picker for the 1×1 tile.

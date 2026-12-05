@@ -1,6 +1,8 @@
 package dev.habitsync.widget
 
 import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -39,13 +41,14 @@ import java.time.LocalDate
 class HabitWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = HabitApp.store.state.value
-        val today = LocalDate.now().toString()
-        val habits = state.habits.filter { it.active }
-        val day = state.checks[today].orEmpty()
-        val done = habits.count { day[it.id] == true }
-
         provideContent {
+            // Read the store inside the composition so the widget stays live while its session runs.
+            val state by HabitApp.store.state.collectAsState()
+            val today = LocalDate.now().toString()
+            val habits = state.habits.filter { it.active }
+            val day = state.checks[today].orEmpty()
+            val done = habits.count { day[it.id] == true }
+
             GlanceTheme {
                 Column(
                     GlanceModifier.fillMaxSize()
@@ -99,12 +102,15 @@ class HabitWidget : GlanceAppWidget() {
             }
         }
     }
-
-    companion object {
-        suspend fun refresh(context: Context) = HabitWidget().updateAll(context)
-    }
 }
 
+/** Refresh every HabitSync widget (list + single-habit). */
+suspend fun refreshAllWidgets(context: Context) {
+    HabitWidget().updateAll(context)
+    SingleHabitWidget().updateAll(context)
+}
+
+/** Toggles a habit for today. Used by both widgets. */
 class ToggleHabit : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[habitKey] ?: return
@@ -113,7 +119,7 @@ class ToggleHabit : ActionCallback {
         val current = store.state.value.checks[today]?.get(id) == true
         store.setCheck(today, id, !current)
         if (store.state.value.connected) SyncWorker.request(context)
-        HabitWidget().update(context, glanceId)
+        refreshAllWidgets(context)
     }
 
     companion object {

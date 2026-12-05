@@ -2,7 +2,7 @@ package dev.habitsync
 
 import android.app.Application
 import dev.habitsync.data.LocalStore
-import dev.habitsync.widget.HabitWidget
+import dev.habitsync.widget.refreshAllWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -29,7 +29,7 @@ class HabitApp : Application() {
                 .distinctUntilChanged()
                 .drop(1)
                 .debounce(500)
-                .collect { runCatching { HabitWidget.refresh(this@HabitApp) } }
+                .collect { runCatching { refreshAllWidgets(this@HabitApp) } }
         }
     }
 
