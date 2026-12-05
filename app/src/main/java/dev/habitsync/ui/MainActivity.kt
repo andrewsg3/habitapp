@@ -29,13 +29,15 @@ class MainActivity : ComponentActivity() {
 
     /** Shows Google's account picker / consent screen when needed. */
     private val authLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        if (res.resultCode == RESULT_OK) {
-            runCatching { Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(res.data) }
-                .onSuccess { onConnected() }
-                .onFailure { e -> store.update { it.copy(lastError = "Sign-in failed: ${e.message}") } }
-        } else {
-            store.update { it.copy(lastError = "Sign-in cancelled") }
-        }
+        // Always ask Play services for the result: on failure it throws with the real reason
+        // (e.g. "UNREGISTERED_ON_API_CONSOLE" = no matching Android OAuth client in Cloud Console).
+        runCatching { Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(res.data) }
+            .onSuccess { onConnected() }
+            .onFailure { e ->
+                val msg = if (res.resultCode == RESULT_OK || res.data != null) "Sign-in failed: ${e.message}"
+                else "Sign-in cancelled"
+                store.update { it.copy(lastError = msg) }
+            }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
