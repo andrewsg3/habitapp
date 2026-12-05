@@ -1,7 +1,13 @@
 # HabitSync
 
-A minimal Android app: tick off daily habits, synced to a **"Habit Tracker"** Google Sheet in your Drive.
+A minimal Android app: tick off daily habits, optionally synced to a **"Habit Tracker"** Google Sheet in your Drive.
 
+- **Works without any account.** Google Sheets sync is optional (Settings → Connect Google Drive).
+- **Stats:** a GitHub-style heatmap per habit, current/best streaks, 30-day and all-time rates, and a 14-day chart.
+- **Home screen widget:** tick off today's habits without opening the app.
+- **CSV export/import:** share your history to any app, or import it from a spreadsheet.
+  Format: a `Date` column (YYYY-MM-DD), then one column per habit with TRUE/FALSE, 1/0 or ✓.
+  Ticking or importing a day before a habit's start date moves the start date back.
 - Works offline. Ticks are saved on the phone and synced in the background when there's a connection.
 - The sheet is the source of truth. You can edit it by hand (tick boxes, rename habits, add a habit
   by typing a name in the `Habits` tab) and the app pulls those changes when you next open it.
@@ -53,8 +59,9 @@ You don't copy any client ID into the code. Google recognises the app by its pac
 
 1. Open this folder in Android Studio and let Gradle sync.
 2. On your phone: enable **Developer options → USB debugging**, plug it in (or pair over Wi-Fi), and press **Run**.
-3. Tap **Connect Google Drive**, pick your account, and allow access. The sheet is created on the first sync.
-4. **Edit** → add your habits. Tap the **Sheet** button to open the spreadsheet.
+3. Tap the ✏️ button to add your habits, then start ticking.
+4. To sync to Google Sheets: **Settings → Connect Google Drive**. The sheet is created on the first sync
+   and anything you've already tracked is copied into it.
 
 ## Troubleshooting
 
@@ -72,4 +79,6 @@ You don't copy any client ID into the code. Google recognises the app by its pac
 - `sync/GoogleApi.kt`: tiny REST client for Sheets/Drive.
 - `sync/SyncEngine.kt`: creates/finds the sheet, pushes local changes, pulls everything back.
 - `sync/SyncWorker.kt`: WorkManager job (debounced, waits for network, retries).
-- `ui/`: Compose screens: Connect, Today (with date stepping and streaks), Edit habits.
+- `data/Csv.kt`, `data/Stats.kt`: CSV import/export and streak/rate calculations (unit-tested).
+- `ui/`: Compose screens: Today, Stats, Settings, Edit habits.
+- `widget/HabitWidget.kt`: Glance home-screen widget.

@@ -1,0 +1,117 @@
+package dev.habitsync.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import dev.habitsync.data.AppState
+import dev.habitsync.data.Habit
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HabitsScreen(
+    state: AppState,
+    onBack: () -> Unit,
+    onAdd: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onSetActive: (String, Boolean) -> Unit,
+) {
+    var newName by rememberSaveable { mutableStateOf("") }
+    var editing by remember { mutableStateOf<Habit?>(null) }
+    val add = { if (newName.isNotBlank()) { onAdd(newName); newName = "" } }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Edit habits") },
+            navigationIcon = {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            },
+        )
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("New habit") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = add, enabled = newName.isNotBlank()) { Text("Add") }
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                items(state.habits, key = { it.id }) { habit ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            habit.name,
+                            Modifier.weight(1f).clickable { editing = habit }.padding(vertical = 12.dp),
+                            color = if (habit.active) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Switch(checked = habit.active, onCheckedChange = { onSetActive(habit.id, it) })
+                    }
+                }
+            }
+            Text(
+                "Tap a name to rename it. Switch a habit off to archive it: it disappears from the " +
+                    "daily list but keeps its history.",
+                Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    editing?.let { habit ->
+        var name by remember(habit.id) { mutableStateOf(habit.name) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Rename habit") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = { onRename(habit.id, name); editing = null }, enabled = name.isNotBlank()) {
+                    Text("Save")
+                }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
+}

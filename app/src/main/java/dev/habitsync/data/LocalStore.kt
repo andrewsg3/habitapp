@@ -57,6 +57,55 @@ class LocalStore(private val file: File) {
     fun setCheck(date: String, habitId: String, done: Boolean) = update { s ->
         val day = s.checks[date].orEmpty() + (habitId to done)
         s.copy(checks = s.checks + (date to day), dirtyDates = s.dirtyDates + date)
+            .withStartDatesCovering(mapOf(date to mapOf(habitId to done)))
+    }
+
+    /**
+     * Merges imported data: habits are matched by name (case-insensitive) and created if new.
+     * [rows] is date -> (habit name -> done). Returns (days imported, habits created).
+     */
+    fun import(rows: Map<String, Map<String, Boolean>>): Pair<Int, Int> {
+        var created = 0
+        update { s ->
+            val habits = s.habits.toMutableList()
+            val byName = habits.associateBy { it.name.lowercase() }.toMutableMap()
+            val names = rows.values.flatMap { it.keys }.distinct()
+            for (name in names) {
+                if (name.lowercase() !in byName) {
+                    val firstDate = rows.filterValues { it.containsKey(name) }.keys.min()
+                    val h = Habit(UUID.randomUUID().toString(), name.trim(), true, firstDate)
+                    habits += h
+                    byName[name.lowercase()] = h
+                    created++
+                }
+            }
+            val imported = rows.mapValues { (_, day) ->
+                day.mapKeys { (name, _) -> byName.getValue(name.lowercase()).id }
+            }
+            val checks = s.checks.toMutableMap()
+            imported.forEach { (date, day) -> checks[date] = checks[date].orEmpty() + day }
+            s.copy(
+                habits = habits,
+                habitsDirty = s.habitsDirty || created > 0,
+                checks = checks,
+                dirtyDates = s.dirtyDates + imported.keys,
+            ).withStartDatesCovering(imported)
+        }
+        return rows.size to created
+    }
+
+    /** Turn sync on: everything local is pushed (merged into the sheet) on the first sync. */
+    fun connect() = update { s ->
+        s.copy(
+            connected = true,
+            lastError = null,
+            habitsDirty = s.habits.isNotEmpty(),
+            dirtyDates = s.checks.keys,
+        )
+    }
+
+    fun disconnect() = update { s ->
+        s.copy(connected = false, spreadsheetId = null, syncing = false, lastError = null, lastSync = 0)
     }
 
     fun addHabit(name: String) = update { s ->
@@ -156,6 +205,25 @@ class LocalStore(private val file: File) {
             tmp.renameTo(file)
         }
     }
+}
+
+/**
+ * Back-filling a day before a habit's start date moves the start date back, so
+ * completion rates (which count days since the start) stay correct.
+ */
+private fun AppState.withStartDatesCovering(changes: Checks): AppState {
+    val earliestDone = mutableMapOf<String, String>()
+    changes.forEach { (date, day) ->
+        day.forEach { (id, done) ->
+            if (done && (earliestDone[id]?.let { date < it } != false)) earliestDone[id] = date
+        }
+    }
+    var changed = false
+    val habits = habits.map { h ->
+        val d = earliestDone[h.id]
+        if (d != null && d < h.created) { changed = true; h.copy(created = d) } else h
+    }
+    return if (changed) copy(habits = habits, habitsDirty = true) else this
 }
 
 /**
