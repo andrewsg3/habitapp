@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import dev.habitsync.data.AppState
 import dev.habitsync.data.Checks
 import dev.habitsync.data.Habit
@@ -214,6 +215,7 @@ private fun Heatmap(habit: Habit, checks: Checks, today: LocalDate) {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     else MaterialTheme.colorScheme.surfaceContainerHighest
     val ring = MaterialTheme.colorScheme.onSurface
+    val beforeStart = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val labelStyle = MaterialTheme.typography.labelSmall
     val textMeasurer = rememberTextMeasurer()
@@ -227,6 +229,7 @@ private fun Heatmap(habit: Habit, checks: Checks, today: LocalDate) {
         val firstMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(weeks - 1L)
         val shown = (0 until weeks * 7).map { firstMonday.plusDays(it.toLong()) }.filter { !it.isAfter(today) }
         val doneCount = shown.count { Stats.isDone(checks, habit.id, it) }
+        val showsBeforeStart = shown.any { it.isBefore(start) }
 
         Column {
             Canvas(
@@ -266,13 +269,20 @@ private fun Heatmap(habit: Habit, checks: Checks, today: LocalDate) {
                     for (d in 0..6) {
                         val date = weekStart.plusDays(d.toLong())
                         if (date.isAfter(today)) continue
-                        val color = when {
-                            Stats.isDone(checks, habit.id, date) -> done
-                            date.isBefore(start) -> empty.copy(alpha = 0.35f)
-                            else -> empty
-                        }
                         val o = Offset(w * step, top + d * step)
-                        drawRoundRect(color, o, Size(c, c), CornerRadius(2.dp.toPx()))
+                        when {
+                            Stats.isDone(checks, habit.id, date) ->
+                                drawRoundRect(done, o, Size(c, c), CornerRadius(2.dp.toPx()))
+                            // Before the habit existed: hollow, so it can't be mistaken for a miss.
+                            date.isBefore(start) -> {
+                                val s = 1.dp.toPx()
+                                drawRoundRect(
+                                    beforeStart, o + Offset(s / 2, s / 2), Size(c - s, c - s),
+                                    CornerRadius(2.dp.toPx()), style = Stroke(s),
+                                )
+                            }
+                            else -> drawRoundRect(empty, o, Size(c, c), CornerRadius(2.dp.toPx()))
+                        }
                         if (date == today || date == selected) {
                             drawRoundRect(
                                 ring, o - Offset(1.dp.toPx(), 1.dp.toPx()),
@@ -300,6 +310,11 @@ private fun Heatmap(habit: Habit, checks: Checks, today: LocalDate) {
                 } else {
                     LegendSwatch(done); Text(" Done   ", style = MaterialTheme.typography.bodySmall, color = labelColor)
                     LegendSwatch(empty); Text(" Not done", style = MaterialTheme.typography.bodySmall, color = labelColor)
+                    if (showsBeforeStart) {
+                        Text("   ", style = MaterialTheme.typography.bodySmall)
+                        LegendSwatch(beforeStart, hollow = true)
+                        Text(" Before start", style = MaterialTheme.typography.bodySmall, color = labelColor)
+                    }
                 }
             }
         }
@@ -307,8 +322,12 @@ private fun Heatmap(habit: Habit, checks: Checks, today: LocalDate) {
 }
 
 @Composable
-private fun LegendSwatch(color: Color) {
-    Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(color))
+private fun LegendSwatch(color: Color, hollow: Boolean = false) {
+    val shape = RoundedCornerShape(2.dp)
+    Box(
+        Modifier.size(10.dp).clip(shape)
+            .then(if (hollow) Modifier.border(1.dp, color, shape) else Modifier.background(color))
+    )
 }
 
 @Composable

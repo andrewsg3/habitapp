@@ -22,6 +22,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,10 +121,22 @@ fun HabitsScreen(
             text = {
                 Column {
                     OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true)
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(frequencyLabel(perWeek), Modifier.weight(1f))
-                        TextButton(onClick = { perWeek-- }, enabled = perWeek > 1) { Text("−") }
-                        TextButton(onClick = { perWeek++ }, enabled = perWeek < 7) { Text("+") }
+                    Text(
+                        frequencyLabel(perWeek),
+                        Modifier.padding(top = 16.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    // Times a week; 7 means every day.
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        for (n in 1..7) {
+                            SegmentedButton(
+                                selected = perWeek == n,
+                                onClick = { perWeek = n },
+                                shape = SegmentedButtonDefaults.itemShape(n - 1, 7),
+                                icon = {},
+                                label = { Text("$n") },
+                            )
+                        }
                     }
                 }
             },
