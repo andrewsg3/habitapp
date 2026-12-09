@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,7 +46,7 @@ fun HabitsScreen(
     state: AppState,
     onBack: () -> Unit,
     onAdd: (String) -> Unit,
-    onRename: (String, String) -> Unit,
+    onSave: (id: String, name: String, perWeek: Int) -> Unit,
     onSetActive: (String, Boolean) -> Unit,
 ) {
     var newName by rememberSaveable { mutableStateOf("") }
@@ -80,18 +81,26 @@ fun HabitsScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            habit.name,
-                            Modifier.weight(1f).clickable { editing = habit }.padding(vertical = 12.dp),
-                            color = if (habit.active) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(Modifier.weight(1f).clickable { editing = habit }.padding(vertical = 12.dp)) {
+                            Text(
+                                habit.name,
+                                color = if (habit.active) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (!habit.daily) {
+                                Text(
+                                    frequencyLabel(habit.perWeek),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         Switch(checked = habit.active, onCheckedChange = { onSetActive(habit.id, it) })
                     }
                 }
             }
             Text(
-                "Tap a name to rename it. Switch a habit off to archive it: it disappears from the " +
+                "Tap a habit to rename it or set how often. Switch a habit off to archive it: it disappears from the " +
                     "daily list but keeps its history.",
                 Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodySmall,
@@ -102,12 +111,22 @@ fun HabitsScreen(
 
     editing?.let { habit ->
         var name by remember(habit.id) { mutableStateOf(habit.name) }
+        var perWeek by remember(habit.id) { mutableIntStateOf(habit.perWeek) }
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Rename habit") },
-            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+            title = { Text("Edit habit") },
+            text = {
+                Column {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true)
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(frequencyLabel(perWeek), Modifier.weight(1f))
+                        TextButton(onClick = { perWeek-- }, enabled = perWeek > 1) { Text("−") }
+                        TextButton(onClick = { perWeek++ }, enabled = perWeek < 7) { Text("+") }
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { onRename(habit.id, name); editing = null }, enabled = name.isNotBlank()) {
+                TextButton(onClick = { onSave(habit.id, name, perWeek); editing = null }, enabled = name.isNotBlank()) {
                     Text("Save")
                 }
             },
@@ -115,3 +134,5 @@ fun HabitsScreen(
         )
     }
 }
+
+fun frequencyLabel(perWeek: Int) = if (perWeek >= 7) "Every day" else "$perWeek× a week"

@@ -41,6 +41,20 @@ class GoogleApi(private val accessToken: String) {
         return if (files.length() > 0) files.getJSONObject(0).getString("id") else null
     }
 
+    /** Sheet id and current column count of the tab called [title], or null if there is none. */
+    suspend fun sheetColumns(id: String, title: String): Pair<Int, Int>? {
+        val url = sheets.newBuilder().addPathSegment(id)
+            .addQueryParameter("fields", "sheets.properties(sheetId,title,gridProperties.columnCount)").build()
+        val arr = call("GET", url).optJSONArray("sheets") ?: return null
+        for (i in 0 until arr.length()) {
+            val p = arr.getJSONObject(i).getJSONObject("properties")
+            if (p.optString("title") == title) {
+                return p.getInt("sheetId") to p.optJSONObject("gridProperties")!!.optInt("columnCount")
+            }
+        }
+        return null
+    }
+
     suspend fun createSpreadsheet(body: JSONObject): String =
         call("POST", sheets, body).getString("spreadsheetId")
 

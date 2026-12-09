@@ -46,7 +46,9 @@ fun TodayScreen(
     val date = LocalDate.parse(dateStr)
     val active = state.habits.filter { it.active }
     val day = state.checks[dateStr].orEmpty()
-    val done = active.count { day[it.id] == true }
+    // Weekly habits whose target is already met elsewhere in the week don't count against today.
+    val due = active.filter { Stats.countsOn(it, state.checks, date) }
+    val done = due.count { day[it.id] == true }
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,18 +82,19 @@ fun TodayScreen(
             }
         } else {
             Text(
-                "$done of ${active.size} done",
+                if (due.isEmpty()) "All done" else "$done of ${due.size} done",
                 Modifier.padding(horizontal = 24.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LinearProgressIndicator(
-                progress = { done.toFloat() / active.size },
+                progress = { if (due.isEmpty()) 1f else done.toFloat() / due.size },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             )
             LazyColumn(Modifier.weight(1f)) {
                 items(active, key = { it.id }) { habit ->
                     val checked = day[habit.id] == true
+                    val resting = habit !in due   // weekly target already met
                     Row(
                         Modifier.fillMaxWidth()
                             .clickable { onToggle(dateStr, habit.id, !checked) }
@@ -99,9 +102,21 @@ fun TodayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = checked, onCheckedChange = { onToggle(dateStr, habit.id, it) })
-                        Text(habit.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        val streak = Stats.currentStreak(state.checks, habit.id, date)
-                        if (streak > 1) {
+                        Text(
+                            habit.name,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (resting) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurface,
+                        )
+                        val streak = Stats.currentStreak(habit, state.checks, date)
+                        if (!habit.daily) {
+                            Text(
+                                "${Stats.weekCount(state.checks, habit.id, date)}/${habit.perWeek}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (streak > 1) {
                             Text(
                                 "🔥 $streak",
                                 style = MaterialTheme.typography.bodyMedium,

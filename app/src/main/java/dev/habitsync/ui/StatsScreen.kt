@@ -176,8 +176,9 @@ private fun HabitCard(habit: Habit, checks: Checks, today: LocalDate) {
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
-            Tile("Streak", "${s.currentStreak}", "days", Modifier.weight(1f))
-            Tile("Best", "${s.bestStreak}", "days", Modifier.weight(1f))
+            val unit = if (habit.daily) "days" else "weeks"
+            Tile("Streak", "${s.currentStreak}", unit, Modifier.weight(1f))
+            Tile("Best", "${s.bestStreak}", unit, Modifier.weight(1f))
             Tile("30 days", pct(s.rate30), null, Modifier.weight(1f))
             Tile("All time", pct(s.rateAll), null, Modifier.weight(1f))
         }

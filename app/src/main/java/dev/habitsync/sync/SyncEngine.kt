@@ -14,7 +14,7 @@ import java.util.UUID
  *
  * Sheet layout:
  *   Log     – one row per day: Date | habit1 | habit2 | ...   (TRUE/FALSE checkboxes)
- *   Habits  – one row per habit: Id (hidden) | Name | Active | Created.
+ *   Habits  – one row per habit: Id (hidden) | Name | Active | Created | Per week (1-7, blank = 7).
  *             Row order = Log column order, so never delete/reorder rows here (archive instead).
  *   Summary – formulas per habit: completion rate, last 30 / 7 days.
  *
@@ -35,7 +35,9 @@ class SyncEngine(private val store: LocalStore, private val api: GoogleApi) {
         val habits = if (snapshot.habitsDirty) mergeHabits(remoteHabits, snapshot.habits) else remoteHabits
         val writes = mutableListOf<Pair<String, List<List<Any>>>>()
         if (habitsNeedFix || habits != remoteHabits) {
-            writes += "Habits!A2" to habits.map { listOf(it.id, it.name, it.active, it.created) }
+            ensureHabitColumns(id)
+            writes += "Habits!A1" to listOf(HABITS_HEADER)
+            writes += "Habits!A2" to habits.map { listOf(it.id, it.name, it.active, it.created, it.perWeek) }
             writes += "Log!A1" to listOf(listOf<Any>("Date") + habits.map { it.name })
             writes += "Summary!A2" to habits.indices.map { summaryRow(it) }
         }
@@ -71,13 +73,21 @@ class SyncEngine(private val store: LocalStore, private val api: GoogleApi) {
         return id
     }
 
+    /** Sheets made before weekly targets have only 4 columns in Habits; writing a 5th would fail. */
+    private suspend fun ensureHabitColumns(id: String) {
+        val (sheetId, cols) = api.sheetColumns(id, "Habits") ?: return
+        if (cols >= HABITS_HEADER.size) return
+        api.batchUpdate(id, JSONArray().put(JSONObject().put("appendDimension", JSONObject()
+            .put("sheetId", sheetId).put("dimension", "COLUMNS").put("length", HABITS_HEADER.size - cols))))
+    }
+
     private suspend fun createSpreadsheet(): String {
         val id = api.createSpreadsheet(
             JSONObject()
                 .put("properties", JSONObject().put("title", TITLE))
                 .put("sheets", JSONArray()
                     .put(sheet(LOG, "Log", rows = 3000, cols = 100, frozenCols = 1))
-                    .put(sheet(HABITS, "Habits", rows = 200, cols = 4))
+                    .put(sheet(HABITS, "Habits", rows = 200, cols = 5))
                     .put(sheet(SUMMARY, "Summary", rows = 200, cols = 8)))
         )
         val dateFmt = JSONObject().put("type", "DATE").put("pattern", "yyyy-mm-dd")
@@ -97,7 +107,7 @@ class SyncEngine(private val store: LocalStore, private val api: GoogleApi) {
                 .put("fields", "hiddenByUser"))))
         api.updateValues(id, listOf(
             "Log!A1" to listOf(listOf("Date")),
-            "Habits!A1" to listOf(listOf("Id", "Name", "Active", "Created")),
+            "Habits!A1" to listOf(HABITS_HEADER),
             "Summary!A1" to listOf(listOf("Habit", "Since", "Status", "Days", "Done",
                 "Rate", "Last 30 days", "Last 7 days")),
         ))
@@ -115,7 +125,8 @@ class SyncEngine(private val store: LocalStore, private val api: GoogleApi) {
             if (id.isEmpty()) { id = UUID.randomUUID().toString(); needFix = true }
             val active = asBool(r.getOrNull(2)) ?: true.also { needFix = true }
             val created = r.getOrNull(3)?.toString()?.takeIf { DATE.matches(it) } ?: today.also { needFix = true }
-            Habit(id, name, active, created)
+            val perWeek = asPerWeek(r.getOrNull(4)) ?: 7.also { needFix = true }
+            Habit(id, name, active, created, perWeek)
         }
         return habits to needFix
     }
@@ -141,15 +152,17 @@ class SyncEngine(private val store: LocalStore, private val api: GoogleApi) {
         val c = column(i + 1)         // this habit's column in Log
         val log = "Log!$c\$2:$c"
         val dates = "Log!\$A\$2:\$A"
+        // Expected ticks scale with the weekly target; capped at 100%.
+        val perDay = "(IF(N(Habits!E$r) = 0, 7, Habits!E$r) / 7)"
         return listOf(
             "=Habits!B$r",
             "=Habits!D$r",
             "=IF(Habits!C$r, \"active\", \"archived\")",
             "=MAX(0, TODAY() - Habits!D$r + 1)",
             "=COUNTIF($log, TRUE)",
-            "=IF(D$r = 0, \"\", E$r / D$r)",
-            "=IFERROR(COUNTIFS($dates, \">=\" & (TODAY() - 29), $log, TRUE) / MIN(30, D$r), \"\")",
-            "=IFERROR(COUNTIFS($dates, \">=\" & (TODAY() - 6), $log, TRUE) / MIN(7, D$r), \"\")",
+            "=IF(D$r = 0, \"\", MIN(1, E$r / (D$r * $perDay)))",
+            "=IFERROR(MIN(1, COUNTIFS($dates, \">=\" & (TODAY() - 29), $log, TRUE) / (MIN(30, D$r) * $perDay)), \"\")",
+            "=IFERROR(MIN(1, COUNTIFS($dates, \">=\" & (TODAY() - 6), $log, TRUE) / (MIN(7, D$r) * $perDay)), \"\")",
         )
     }
 
@@ -158,6 +171,13 @@ class SyncEngine(private val store: LocalStore, private val api: GoogleApi) {
         is String -> when (v.trim().uppercase()) { "TRUE" -> true; "FALSE" -> false; else -> null }
         else -> null
     }
+
+    /** Accepts 3, 3.0, "3", "3/week". Blank or out of range -> null. */
+    private fun asPerWeek(v: Any?): Int? = when (v) {
+        is Number -> v.toInt()
+        is String -> Regex("""\d+""").find(v)?.value?.toIntOrNull()
+        else -> null
+    }?.takeIf { it in 1..7 }
 
     /** 0 -> A, 25 -> Z, 26 -> AA ... */
     private fun column(index: Int): String {
@@ -204,6 +224,7 @@ class SyncEngine(private val store: LocalStore, private val api: GoogleApi) {
         private const val LOG = 0
         private const val HABITS = 1
         private const val SUMMARY = 2
+        private val HABITS_HEADER = listOf("Id", "Name", "Active", "Created", "Per week")
         private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     }
 }

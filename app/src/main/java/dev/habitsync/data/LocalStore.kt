@@ -14,7 +14,11 @@ data class Habit(
     val active: Boolean,
     /** yyyy-MM-dd */
     val created: String,
-)
+    /** Target ticks per Mon–Sun week, 1..7. 7 means every day. */
+    val perWeek: Int = 7,
+) {
+    val daily: Boolean get() = perWeek >= 7
+}
 
 /** date (yyyy-MM-dd) -> habitId -> done */
 typealias Checks = Map<String, Map<String, Boolean>>
@@ -113,7 +117,8 @@ class LocalStore(private val file: File) {
         s.copy(habits = s.habits + habit, habitsDirty = true)
     }
 
-    fun renameHabit(id: String, name: String) = editHabit(id) { it.copy(name = name.trim()) }
+    fun saveHabit(id: String, name: String, perWeek: Int) =
+        editHabit(id) { it.copy(name = name.trim(), perWeek = perWeek.coerceIn(1, 7)) }
 
     fun setHabitActive(id: String, active: Boolean) = editHabit(id) { it.copy(active = active) }
 
@@ -157,7 +162,10 @@ class LocalStore(private val file: File) {
             val habits = o.optJSONArray("habits")?.let { arr ->
                 (0 until arr.length()).map { i ->
                     val h = arr.getJSONObject(i)
-                    Habit(h.getString("id"), h.getString("name"), h.getBoolean("active"), h.getString("created"))
+                    Habit(
+                        h.getString("id"), h.getString("name"), h.getBoolean("active"), h.getString("created"),
+                        h.optInt("perWeek", 7).coerceIn(1, 7),
+                    )
                 }
             }.orEmpty()
             val checks = mutableMapOf<String, Map<String, Boolean>>()
@@ -188,6 +196,7 @@ class LocalStore(private val file: File) {
         val o = JSONObject()
             .put("habits", JSONArray(s.habits.map {
                 JSONObject().put("id", it.id).put("name", it.name).put("active", it.active).put("created", it.created)
+                    .put("perWeek", it.perWeek)
             }))
             .put("checks", JSONObject().apply {
                 s.checks.forEach { (date, day) -> put(date, JSONObject(day as Map<*, *>)) }

@@ -33,6 +33,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import dev.habitsync.HabitApp
+import dev.habitsync.data.Stats
 import dev.habitsync.sync.SyncWorker
 import dev.habitsync.ui.MainActivity
 import java.time.LocalDate
@@ -45,9 +46,11 @@ class HabitWidget : GlanceAppWidget() {
             // Read the store inside the composition so the widget stays live while its session runs.
             val state by HabitApp.store.state.collectAsState()
             val today = LocalDate.now().toString()
+            val date = LocalDate.now()
             val habits = state.habits.filter { it.active }
             val day = state.checks[today].orEmpty()
-            val done = habits.count { day[it.id] == true }
+            val due = habits.filter { Stats.countsOn(it, state.checks, date) }
+            val done = due.count { day[it.id] == true }
 
             GlanceTheme {
                 Column(
@@ -72,7 +75,7 @@ class HabitWidget : GlanceAppWidget() {
                         )
                         if (habits.isNotEmpty()) {
                             Text(
-                                "$done/${habits.size}",
+                                "$done/${due.size}",
                                 style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp),
                             )
                         }
@@ -91,7 +94,8 @@ class HabitWidget : GlanceAppWidget() {
                                     onCheckedChange = actionRunCallback<ToggleHabit>(
                                         actionParametersOf(ToggleHabit.habitKey to habit.id),
                                     ),
-                                    text = habit.name,
+                                    text = if (habit.daily) habit.name
+                                    else "${habit.name}  ${Stats.weekCount(state.checks, habit.id, date)}/${habit.perWeek}",
                                     style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp),
                                     modifier = GlanceModifier.fillMaxWidth(),
                                 )

@@ -58,7 +58,7 @@ fun App(store: LocalStore, actions: AppActions) {
             state = state,
             onBack = { editingHabits = false },
             onAdd = { store.addHabit(it); actions.changed() },
-            onRename = { id, name -> store.renameHabit(id, name); actions.changed() },
+            onSave = { id, name, perWeek -> store.saveHabit(id, name, perWeek); actions.changed() },
             onSetActive = { id, active -> store.setHabitActive(id, active); actions.changed() },
         )
         return

@@ -48,6 +48,35 @@ class CsvAndStatsTest {
         assertEquals(2f / 7, s.rate7!!, 1e-6f)
     }
 
+    @Test fun weeklyTargetStreaksAndRates() {
+        // Mon 2026-11-16 .. Sun 2026-12-06, 3x a week.
+        val h = Habit("c", "Cardio", true, "2026-11-16", perWeek = 3)
+        fun d(s: String) = s to mapOf("c" to true)
+        val checks = mapOf(
+            d("2026-11-16"), d("2026-11-18"), d("2026-11-20"), d("2026-11-21"),   // week 1: 4 (met, 1 extra)
+            d("2026-11-24"),                                                      // week 2: 1 (missed)
+            d("2026-11-30"), d("2026-12-02"), d("2026-12-04"),                    // week 3: 3 (met)
+        )
+        val s = Stats.forHabit(h, checks, LocalDate.parse("2026-12-06"))
+        assertEquals(1, s.currentStreak)                  // weeks
+        assertEquals(1, s.bestStreak)
+        assertEquals(7f / 9, s.rateAll!!, 1e-6f)          // (3 + 1 + 3) of 9; the extra tick doesn't count
+
+        // Mid-week with the target not yet met: last week's streak carries on.
+        val wed = LocalDate.parse("2026-12-09")
+        val more = checks + d("2026-12-07")
+        assertEquals(1, Stats.currentStreak(h, more, wed))
+        assertEquals(1, Stats.weekCount(more, "c", wed))
+    }
+
+    @Test fun weeklyHabitStopsCountingOnceTargetMet() {
+        val h = Habit("c", "Cardio", true, "2026-11-30", perWeek = 2)
+        val checks = mapOf("2026-11-30" to mapOf("c" to true), "2026-12-01" to mapOf("c" to true))
+        assertEquals(false, Stats.countsOn(h, checks, LocalDate.parse("2026-12-02")))  // met: not due
+        assertEquals(true, Stats.countsOn(h, checks, LocalDate.parse("2026-12-01")))   // ticked that day
+        assertEquals(true, Stats.countsOn(h, checks, LocalDate.parse("2026-12-07")))   // new week
+    }
+
     @Test fun mergeKeepsSheetOrderAndAppendsNewHabits() {
         val a = Habit("a", "A", true, "2026-01-01")
         val b = Habit("b", "B", true, "2026-01-01")
